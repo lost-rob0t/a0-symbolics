@@ -1,0 +1,54 @@
+#+title: Fork-original skills
+
+Seven skills under =skills/= exist only in this fork; the rest of the
+directory is upstream Agent Zero content. Names and descriptions below come
+verbatim from each skill's =SKILL.md= frontmatter.
+
+*** a0-contribute-plugin
+:PROPERTIES:
+:KIND: skill
+:MODULE: skills/a0-contribute-plugin
+:END:
+Guide for publishing an Agent Zero plugin to the community Plugin Index (a0-plugins repo). Covers GitHub repo setup, index.yaml creation, CI validation rules, and PR submission. Use when the user wants to share, publish, submit, or contribute a plugin to the Plugin Hub so other Agent Zero users can find and install it.
+
+*** a0-debug-plugin
+:PROPERTIES:
+:KIND: skill
+:MODULE: skills/a0-debug-plugin
+:END:
+Diagnose and fix Agent Zero plugin problems. Covers plugin not appearing, won't enable, API endpoints not responding, frontend store errors, extension point injection, settings resolution, hooks.py issues, and log inspection. Use when a plugin is not working, not loading, crashing, missing from the list, or behaving unexpectedly.
+
+*** a0-plugin-router
+:PROPERTIES:
+:KIND: skill
+:MODULE: skills/a0-plugin-router
+:END:
+Main entry point for all Agent Zero plugin tasks. Routes to specialist skills for creating, reviewing, contributing, managing, or debugging plugins. Use when the user mentions plugins, asks how the plugin system works, wants to build/install/uninstall/publish/debug a plugin, or asks about the Plugin Hub.
+
+*** a0-review-plugin
+:PROPERTIES:
+:KIND: skill
+:MODULE: skills/a0-review-plugin
+:END:
+Full audit of Agent Zero plugins in usr/plugins/. Reviews manifest validity, directory structure, code patterns (Store Gating, notifications, imports), security, and duplicate detection against the community index. Use when asked to review, audit, validate, or check an existing plugin before using or contributing it.
+
+*** a0-symbolics-issues
+:PROPERTIES:
+:KIND: skill
+:MODULE: skills/a0-symbolics-issues
+:END:
+Use when reporting, triaging, or cross-linking bugs and regressions for a0-symbolics (Agent Zero + Prolog-RLM integration) or the prolog-rlm runtime itself, in the correct GitHub issue tracker.
+
+*** debug-io
+:PROPERTIES:
+:KIND: skill
+:MODULE: skills/debug-io
+:END:
+Debug prolog-rlm provider HTTP IO — OpenRouter requests, attribution headers, live test credentials, and fetching per-generation completion data by generation id. Use when investigating provider errors, 401/timeout failures, request/response payloads, or OpenRouter usage and cost data.
+
+*** nix-runtime
+:PROPERTIES:
+:KIND: skill
+:MODULE: skills/nix-runtime
+:END:
+Use for installing or changing persistent CLI tooling in a0-symbolics with Nix/Home Manager, inspecting the persistent Nix environment, or repairing the Home Manager profile.
