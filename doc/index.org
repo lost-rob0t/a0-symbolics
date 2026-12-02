@@ -1,0 +1,84 @@
+#+title: a0-symbolics fork additions — reference index
+
+a0-symbolics is a fork of [[https://github.com/agent0ai/agent-zero][Agent Zero]] that integrates the StarIntel
+Prolog-RLM symbolic runtime. The base Agent Zero platform (agents, tools,
+plugins system, memory, models, UI) is upstream code; it is documented in the
+upstream repository and its =docs/= tree and is intentionally not re-documented
+here. This reference covers only what the fork itself adds.
+
+* Scope and method
+
+Fork-original surface was identified by diffing this repository against the
+vanilla upstream =v2.12= tag and by inspecting commit history. Everything not
+reachable from that diff is treated as upstream. When provenance was unclear,
+the item was left out rather than guessed.
+
+The aggregated upstream-facing documentation (developer and user guides under
+=docs/=) is upstream content except for two fork-original guides noted below.
+
+* What the fork adds
+
+** plugins/_prolog_rlm — Prolog-RLM runtime plugin
+
+The fork's centerpiece: a typed bridge between Agent Zero and the stable
+Prolog-RLM runtime. Python owns JSON-lines transport, supervision, metadata
+adaptation, bounded output, and tool/UI glue; Prolog-RLM owns symbolic context
+selection, completion, recursion, budgets, authority, and structured outcomes.
+
+- =api/runtime_policy.py= — chat-UI HTTP API for reasoning mode and context
+  budget (see *Runtime policy API* in api/prolog-rlm.org).
+- =helpers/loop.py= — core-loop model proxy that routes main-loop chat turns
+  through the runtime (direct / symbolic / symbolic-recursive / auto modes).
+- =helpers/harness/= — async typed client and transport seam over the
+  persistent Prolog runtime worker.
+- =helpers/bridge.py= — low-level JSON-lines worker bridge.
+- =helpers/production_tools.py= — argument validation and closed read-only
+  Git command construction for the bundled production tools.
+- =tools/= — the agent-facing =prolog_rlm= tool plus =exec=, =git=, and
+  =patch= adapters over canonical Agent Zero tool implementations.
+- =hooks.py= — registers the four tools as permanent (core visibility only,
+  no ambient authority).
+- =extensions/= — =chat_model_call_before= extension that wraps the chat
+  model, and a =page-head= extension that injects the chat-header policy
+  control.
+- =webui/= — settings panel and the Alpine store behind the chat-header
+  reasoning-policy control.
+
+See api/prolog-rlm.org for the extracted symbol reference.
+
+** rage/ — RAGE investigation runs
+
+RAGE (analyze/design/adversarial-review) run logs for past integration
+incidents, e.g. =8-prolog-rlm-current-api.org= and =api-startup-smoke.org=.
+These are historical process artifacts and evidence records, not API surface.
+
+** Fork-original skills
+
+Seven skills under =skills/= are fork-original (the remainder exist upstream):
+a0-contribute-plugin, a0-debug-plugin, a0-plugin-router, a0-review-plugin,
+a0-symbolics-issues, debug-io, nix-runtime. See skills.org.
+
+** Fork-original guides under docs/guides/
+
+- =cyber-task-behavior.md= — task-behavior guidance for security-oriented
+  agent work.
+- =upstream-sync.md= — how this fork stays synced with upstream Agent Zero.
+
+** Build and maintenance additions
+
+- =flake.nix= / =flake.lock= / =nix/= — Nix packaging of the runtime
+  dependency graph, with pinned inputs.
+- =maint/= — maintenance scripts.
+- =pytest.ini= — Python test configuration for the plugin test suites.
+- =android/= — Android-related assets kept by the fork.
+
+The fork does not add or change authentication, credential, or environment
+files as part of its documented surface; no such files are covered here.
+
+* Where to find base-platform documentation
+
+Upstream Agent Zero documentation ships in the same =docs/= layout (quickstart,
+setup, developer guides, plugin and skills authoring) and at the upstream
+repository: https://github.com/agent0ai/agent-zero. Anything about the core
+loop, tool lifecycle, plugin system, models, memory, or UI outside the
+Prolog-RLM integration should be read there.

@@ -1,0 +1,501 @@
+#+title: Prolog-RLM plugin — public API reference
+
+Extracted reference for the fork-original =plugins/_prolog_rlm/= plugin.
+Summaries come from source docstrings; entries marked "Undocumented in
+source." have no docstring in the code. The plugin version is 0.2.0; its
+manifest declares it as "Prolog-RLM Runtime": the typed bridge to the stable
+Prolog-RLM runtime (context, completion, supervision, authority, effects,
+specs, MCP, trace semantics live in Prolog, not here).
+
+* Runtime policy API (chat control)
+
+Module: =plugins/_prolog_rlm/api/runtime_policy.py=. Exposed by the web
+server at =/plugins/_prolog_rlm/runtime_policy=. Supported reasoning modes
+everywhere in the plugin: =auto=, =direct=, =symbolic=,
+=symbolic-recursive=.
+
+*** RuntimePolicy
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.api.runtime_policy
+:END:
+Read or update reasoning mode and context budget from the chat UI. An
+=ApiHandler= with two actions: =get= returns the current =reasoning_mode=,
+=context_budget_percent=, and =core_loop_enabled=; =set= updates any of them
+(percent clamped to 1–100, mode validated against the supported set) and
+returns the saved values.
+
+*** RuntimePolicy.process
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.api.runtime_policy
+:END:
+=async process(input, request) -> Output=. Undocumented in source.
+
+* Core-loop proxy
+
+Module: =plugins/_prolog_rlm/helpers/loop.py=. The module docstring: the
+proxy replaces the chat model object during the main loop
+(=chat_model_call_before=); every routed turn first compiles its context
+through the Prolog context compiler, then dispatches to the runtime — direct
+mode runs the bounded provider-native direct agent loop, symbolic modes run
+the symbolic completion. The runtime owns mode policy, recursion depth, and
+context budget enforcement. Mode constants: =AUTO=, =DIRECT=, =SYMBOLIC=,
+=SYMBOLIC_RECURSIVE=, and the tuple =REASONING_MODES=.
+
+*** PrologRLMModel
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.helpers.loop
+:END:
+Model-object proxy that makes Prolog-RLM own main-loop turn policy.
+Constructed with the wrapped model, a harness, a reasoning mode, a context
+budget percent, and a completion timeout; raises =ValueError= for an
+unsupported mode. Exposes the inner model's =model_name=, =kwargs=, and
+=a0_model_conf=.
+
+*** PrologRLMModel.unified_call
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.loop
+:END:
+=async unified_call(*args, **kwargs) -> tuple[str, str]=. Undocumented in
+source. Runs a turn via unified_turn and returns =(response, reasoning)=.
+
+*** PrologRLMModel.unified_turn
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.loop
+:END:
+=async unified_turn(system_message="", user_message="", messages=None,
+response_callback=None, reasoning_callback=None, tokens_callback=None,
+rate_limiter_callback=None, explicit_caching=False, **kwargs)=.
+Undocumented in source. Derives the query from the newest message when the
+user message is empty, budgets the turn, compiles context, dispatches to
+harness =direct= or =complete=, streams the result text through
+=response_callback=, and falls through to the inner model when no queryable
+text exists.
+
+*** wrap_chat_model
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.loop
+:END:
+=wrap_chat_model(model, config=None, harness=None) -> Any=. Wrap the chat
+model when the core-loop runtime policy is enabled; returns the model
+unchanged when =core_loop_enabled= is false in the plugin settings.
+
+*** compile_context_request
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.loop
+:END:
+=compile_context_request(query, prior, system_message="", max_context_tokens=0) -> dict=.
+Build a bounded inert compile request; selection remains in Prolog. The
+system prompt becomes a permanent instruction unit and prior messages become
+bounded resource units (capped at 192 units, 12,000 characters each).
+
+*** context_budget_tokens
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.loop
+:END:
+=context_budget_tokens(ctx_length: int, percent: int) -> int=. Resolve the
+chat-visible context budget against the model window; returns 0 for a
+non-positive window.
+
+*** completion_budget
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.loop
+:END:
+=completion_budget(context_budget_tokens: int, mode: str) -> dict=. Undocumented
+in source. Maps mode to recursion depth (direct/symbolic: 1, symbolic-recursive: 3)
+on top of the token budget.
+
+*** mode_budget_tokens
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.loop
+:END:
+=mode_budget_tokens(ctx_length: int, percent: int, mode: str) -> dict=.
+Undocumented in source. Combines context_budget_tokens and completion_budget.
+
+* Harness client
+
+Package: =plugins/_prolog_rlm/helpers/harness/= ("Agent-facing Prolog-RLM
+harness: typed client seam over the runtime worker").
+
+*** PrologRLM
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+Async typed client over the runtime worker. The worker transport is blocking;
+every call offloads it with =asyncio.to_thread= so chat-loop event loops stay
+responsive. Callers await these methods directly
+(=await harness.complete(...)=).
+
+*** PrologRLM.call
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+=async call(action, arguments=None, timeout=None) -> RunResult=. Undocumented
+in source. Core dispatch: runs the transport, raises RuntimeFailure on an
+error envelope, and stamps the result with a fresh run id and elapsed time.
+
+*** PrologRLM.status
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+=async status(timeout=None) -> RunResult=. Undocumented in source. Calls the
+runtime =status= action.
+
+*** PrologRLM.direct
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+=async direct(prompt, context="", budget=None, timeout=None) -> RunResult=.
+Undocumented in source. Calls the runtime =direct= action with prompt,
+context, and budget.
+
+*** PrologRLM.compile
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+=async compile(request, timeout=None) -> RunResult=. Compile host context
+through the Prolog context compiler (runtime =context_compile= action).
+
+*** PrologRLM.complete
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+=async complete(query, context="", budget=None, timeout=None) -> RunResult=.
+Undocumented in source. Calls the runtime =complete= action with query,
+context, and budget.
+
+*** PrologRLM.demo
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+=async demo(name="context", timeout=None) -> RunResult=. Undocumented in
+source. Calls the runtime =demo= action.
+
+*** shared_harness
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+=shared_harness(config=None) -> PrologRLM=. Undocumented in source. Returns a
+cached harness keyed by compiler root, configured model, and request timeout.
+
+*** close_harnesses
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+=close_harnesses() -> None=. Undocumented in source. Drops all cached
+harnesses and closes the underlying transports.
+
+*** RunResult
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+Frozen dataclass: =run_id=, =action=, =payload=, =elapsed_seconds=. Undocumented
+in source.
+
+*** HarnessError
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+Base error for harness callers. Undocumented in source.
+
+*** RuntimeFailure
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.helpers.harness.client
+:END:
+Raised when the runtime returns a failure envelope; carries =error= and
+=detail= strings alongside the message. Undocumented in source.
+
+* Transport seam
+
+Module: =plugins/_prolog_rlm/helpers/harness/transport.py=. Module docstring:
+owns the machine-facing side of the harness — a protocol-shaped Transport
+abstraction over the persistent JSON-lines runtime worker, normalized
+envelopes, and shared-transport caching. Runtime semantics (authority,
+budgets, capabilities, durable effects, cancellation) stay in Prolog; a future
+CLI transport can replace the worker without touching clients.
+
+*** Envelope
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.helpers.harness.transport
+:END:
+Frozen dataclass normalizing every transport reply: =ok=, =result=, =error=,
+=detail=. Undocumented in source.
+
+*** Transport
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.helpers.harness.transport
+:END:
+Protocol with a single method =run(action, arguments, timeout=None) ->
+Envelope=. Undocumented in source.
+
+*** WorkerTransport
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.helpers.harness.transport
+:END:
+Transport over the persistent Prolog-RLM runtime worker. The supervision
+timeout is fixed at worker construction (=request_timeout_seconds=); the
+per-call =timeout= argument is accepted for protocol compatibility and
+reserved for transports that spawn a fresh process per call. Bridge errors
+become failure envelopes instead of exceptions.
+
+*** shared_transport
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.harness.transport
+:END:
+=shared_transport(config=None) -> WorkerTransport=. Undocumented in source.
+Cached per compiler root, model, and timeout, mirroring shared_harness.
+
+*** close_transports
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.harness.transport
+:END:
+=close_transports() -> None=. Undocumented in source. Closes every cached
+worker bridge.
+
+* Worker bridge
+
+Module: =plugins/_prolog_rlm/helpers/bridge.py=. Spawns and supervises the
+persistent Prolog runtime worker process
+(=plugins/_prolog_rlm/prolog/runtime_worker.pl=) over JSON lines; registered
+for cleanup at interpreter exit.
+
+*** PrologRuntimeBridge
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.helpers.bridge
+:END:
+Typed access to the full stable Prolog-RLM runtime worker. Configures the
+worker with the compiler root, request/response byte caps
+(=max_request_bytes=, =max_response_bytes=), supervision timeout
+(=request_timeout_seconds=), and the selected OpenRouter model passed through
+the worker environment (model name only, never secrets).
+
+*** PrologRuntimeBridge.call
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.bridge
+:END:
+=call(action, arguments=None) -> Any=. Undocumented in source. Sends one
+action envelope and returns the result, raising PrologRuntimeBridgeError with
+the runtime's error and detail on failure.
+
+*** PrologRuntimeBridgeError
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.helpers.bridge
+:END:
+Bridge failure carrying a =detail= string. Undocumented in source.
+
+*** shared_runtime_bridge
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.bridge
+:END:
+=shared_runtime_bridge(config=None) -> PrologRuntimeBridge=. Undocumented in
+source. Cached per compiler root, model, and timeout.
+
+*** close_runtime_bridges
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.bridge
+:END:
+=close_runtime_bridges() -> None=. Undocumented in source. Closes all cached
+bridges; also registered via =atexit=.
+
+* Production tool argument validation
+
+Module: =plugins/_prolog_rlm/helpers/production_tools.py=. Pure validation and
+command-construction helpers backing the bundled exec and git tools; every
+rejection is an explicit error string, never a guessed execution.
+
+*** execution_arguments
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.production_tools
+:END:
+=execution_arguments(lang, source_code, *, session=0, reset=False,
+allow_running=False) -> tuple[dict | None, str]=. Undocumented in source.
+Validates language (shell/terminal/bash/sh, python/py, javascript/js/node,
+with canonical runtime mapping), non-empty source, and a non-negative
+integer session; returns canonical code-execution arguments or an error.
+
+*** git_arguments
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.helpers.production_tools
+:END:
+=git_arguments(action, *, revision="", path="", query="", staged=False,
+limit=20, session=0) -> tuple[dict | None, str]=. Undocumented in source.
+Builds a closed read-only =git --no-pager= command for status, branch, diff,
+show, log, or grep; validates revisions against a strict character set,
+rejects option-looking or NUL-containing input, caps =limit= at 200, and
+appends paths after a =--= separator.
+
+* Agent-facing tools
+
+Module directory: =plugins/_prolog_rlm/tools/=.
+
+*** PrologRLM (tool)
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.tools.prolog_rlm
+:END:
+The agent-facing tool exposing only a fixed operation catalog: =status=,
+=catalog=, =demo=, =direct=, =complete=, and =validate_tools=. It never
+accepts arbitrary Prolog, =call/1=, callable terms, shell commands, or
+ambient filesystem authority. =direct= and =complete= compile the live Agent
+Zero context first and merge it with the caller's context; =validate_tools=
+sends inert declarations of the already-enabled tools as the
+=tool_pack_catalog= action — pack validation grants nothing. Results are
+returned as bounded JSON (capped by =max_tool_result_chars=); RuntimeFailure
+becomes an explicit error message that never breaks the loop.
+
+*** PrologRLM.execute
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.tools.prolog_rlm
+:END:
+=async execute(action="status", prompt="", query="", context="", name="",
+budget=None, **kwargs) -> Response=. Undocumented in source.
+
+*** compiled_context
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.tools.prolog_rlm
+:END:
+=async compiled_context(agent, harness) -> str=. Compile the live Agent Zero
+context through the Prolog compiler. Returns an empty string when the context
+compiler is not enabled; a rejected context is an explicit runtime failure,
+never a silent skip.
+
+*** Exec
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.tools.exec
+:END:
+Canonical =exec(lang, source_code)= adapter over Agent Zero execution.
+Extends the upstream code-execution tool after validating arguments through
+execution_arguments; rejected input returns an explicit "exec rejected"
+message.
+
+*** Exec.execute
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.tools.exec
+:END:
+=async execute(lang="", source_code="", session=0, reset=False,
+allow_running=False, **kwargs) -> Response=. Undocumented in source.
+
+*** Git
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.tools.git
+:END:
+Closed read-only Git adapter over Agent Zero's terminal runtime: bounded
+status, branch, diff, show, log, and grep. Extends the upstream
+code-execution tool after validation through git_arguments; rejected input
+returns an explicit "git rejected" message.
+
+*** Git.execute
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.tools.git
+:END:
+=async execute(action="status", revision="", path="", query="", staged=False,
+limit=20, session=0, **kwargs) -> Response=. Undocumented in source.
+
+*** Patch
+:PROPERTIES:
+:KIND: class
+:MODULE: plugins._prolog_rlm.tools.patch
+:END:
+Patch-only adapter preserving the canonical text editor safeguards. Extends
+the upstream text-editor tool, pinning =action= to =patch= and passing the
+editor's stale-read-protected patch arguments through unchanged.
+
+*** Patch.execute
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.tools.patch
+:END:
+=async execute(path="", edits=None, patch_text=None, old_text=None,
+new_text=None, **kwargs) -> Response=. Undocumented in source.
+
+* Plugin hooks
+
+Module: =plugins/_prolog_rlm/hooks.py=. The constant =PERMANENT_TOOLS= holds
+=("exec", "git", "patch", "prolog_rlm")=.
+
+*** register_context_tools
+:PROPERTIES:
+:KIND: function
+:MODULE: plugins._prolog_rlm.hooks
+:END:
+=register_context_tools() -> None=. Declare core visibility without granting
+execution authority: registers the four permanent tools with the context
+compiler's code-owned registration API.
+
+* Extensions
+
+*** RouteReasoningMode
+:PROPERTIES:
+:KIND: extension
+:MODULE: plugins._prolog_rlm.extensions.python.chat_model_call_before._10_route_reasoning_mode
+:END:
+=chat_model_call_before= extension. Undocumented in source. Reads the plugin
+config for the agent and replaces the incoming chat model with
+=wrap_chat_model(model, config)= when the core-loop policy is active.
+
+** Web UI extensions
+
+Two pieces of fork-original UI glue (described in prose; not Python symbols):
+
+- =extensions/webui/page-head/policy-control.html= — chat-header control:
+  reasoning-mode selector (auto / direct / symbolic / symbolic-recursive) and
+  a context-budget percent input, backed by the policy store.
+- =webui/policy-store.js= — Alpine store that reads and writes
+  =/plugins/_prolog_rlm/runtime_policy= (get/set actions) and surfaces
+  success or failure toasts; on load failure it keeps hidden defaults while
+  settings remain authoritative.
+- =webui/config.html= — settings section describing core-loop enforcement
+  (enabled vs native loop) and the four reasoning modes, including what each
+  mode does (auto selects from task shape; direct is a native model turn
+  under Prolog budget/audit; symbolic is a typed Prolog-RLM completion;
+  symbolic-recursive adds adaptive recursion).
+
+* Configuration surface
+
+From =plugins/_prolog_rlm/default_config.yaml=: =prolog_rlm_root= (empty =
+installed library; a value selects a source checkout), =request_timeout_seconds=
+(45), =max_request_bytes= (2,000,000), =max_response_bytes= (4,000,000),
+=max_tool_result_chars= (50,000), =openrouter_model= (empty = host default),
+=core_loop_enabled= (true), =reasoning_mode= (auto), =context_budget_percent=
+(30), =completion_timeout_seconds= (300). Credentials are never part of the
+plugin config; provider authentication is inherited only from the host
+process environment.
